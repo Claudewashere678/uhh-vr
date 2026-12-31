@@ -1,0 +1,166 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emberfall</title>
+<style>body{margin:0;overflow:hidden;background:#123}button{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);padding:16px 30px;font:bold 18px serif;background:#fc5;border:0;border-radius:8px}</style>
+<button id="go">Open on Quest to play</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script><script src="voices.js"></script>
+<script>
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),R=Math.random,UP=V(0,1,0);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.05,140),rig=new T.Group();
+rig.add(camera);scene.add(rig);scene.background=new T.Color(0x9cc8ee);scene.fog=new T.Fog(0x9cc8ee,30,110);
+const ren=new T.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);ren.xr.enabled=true;document.body.appendChild(ren.domElement);
+scene.add(new T.HemisphereLight(0xdde8ff,0x554433,.85));const sun=new T.DirectionalLight(0xffe0b0,.7);sun.position.set(4,9,2);scene.add(sun);
+const nc=document.createElement('canvas');nc.width=nc.height=64;const ng=nc.getContext('2d');for(let i=0;i<4096;i++){const v=200+R()*55|0;ng.fillStyle=`rgb(${v},${v},${v})`;ng.fillRect(i%64,i/64|0,1,1)}
+const tex=n=>{const t=new T.CanvasTexture(nc);t.wrapS=t.wrapT=1000;t.repeat.set(n,n);return t},NZ=tex(1),M={},mat=c=>M[c]||(M[c]=new T.MeshStandardMaterial({color:c,roughness:.85,map:NZ}));
+const BOX=new T.BoxGeometry(1,1,1),BALL=new T.SphereGeometry(.5,10,8),CONE=new T.ConeGeometry(.5,1,8),BLADE=new T.PlaneGeometry(.05,.3).translate(0,.15,0);
+function mk(g,c,x,y,z,sx=1,sy=sx,sz=sx,p=scene){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);p.add(m);return m}
+function many(g,c,n,f){const i=new T.InstancedMesh(g,new T.MeshLambertMaterial({color:c,side:2}),n),o=new T.Object3D();for(let k=0;k<n;k++){o.scale.set(1,1,1);o.rotation.set(0,R()*6,0);f(o,k);o.updateMatrix();i.setMatrixAt(k,o.matrix)}scene.add(i)}
+// biomes: village, mushroom (west), snow (north), desert (east)
+const B=[{n:'Meadow',x:0,z:0,g:0x5b9a48,e:'Slime',ec:0x55dd77,it:'Herb'},{n:'Mushroom Wilds',x:-180,z:0,g:0x6b4a78,e:'Sporeling',ec:0xdd66cc,it:'Glowcap'},{n:'Frost Peaks',x:0,z:-180,g:0xe4eef5,e:'Frost Imp',ec:0x88ccff,it:'Ice Shard'},{n:'Sunscorch',x:180,z:0,g:0xd9b56c,e:'Scorpion',ec:0xaa4422,it:'Sunstone'}];
+camera.far=500;camera.updateProjectionMatrix();ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;scene.fog.near=45;scene.fog.far=230;
+const near=(x,z)=>B.reduce((a,b)=>Math.hypot(x-b.x,z-b.z)<Math.hypot(x-a.x,z-a.z)?b:a);
+function gy(x,z){const b=near(x,z),k=Math.min(1,Math.max(0,(Math.hypot(x-b.x,z-b.z)-35)/35)),path=Math.min(1,Math.abs(z)<60&&z>-40?Math.abs(z)/14:Math.abs(x)/14);return k*(.25+.75*path)*(4+3*Math.sin(x*.055)*Math.cos(z*.047)+1.4*Math.sin((x+z)*.13))}
+const gg=new T.PlaneGeometry(560,560,160,160).rotateX(-Math.PI/2).translate(0,0,-50),gp=gg.attributes.position,cols=[];
+for(let i=0;i<gp.count;i++){const x=gp.getX(i),z=gp.getZ(i);gp.setY(i,gy(x,z)-.02);const c=new T.Color(0,0,0);let tw=0;B.forEach(b=>{const w=1/((x-b.x)**2+(z-b.z)**2+40)**3;c.add(new T.Color(b.g).multiplyScalar(w));tw+=w});c.multiplyScalar((.8+R()*.3)/tw);if((Math.abs(z)<2.5&&z>-40)||(Math.abs(x)<2.5&&z<0&&z>-180))c.set(0x86694a).multiplyScalar(.85+R()*.25);cols.push(c.r,c.g,c.b)}
+gg.setAttribute('color',new T.Float32BufferAttribute(cols,3));gg.computeVertexNormals();scene.add(new T.Mesh(gg,new T.MeshStandardMaterial({vertexColors:true,roughness:.95,map:tex(220)})));
+const sg=new T.SphereGeometry(400,24,12),sc=[];for(let i=0;i<sg.attributes.position.count;i++){const c=new T.Color(0xc4d8e8).lerp(new T.Color(0x3f6fb5),Math.max(0,sg.attributes.position.getY(i)/250));sc.push(c.r,c.g,c.b)}sg.setAttribute('color',new T.Float32BufferAttribute(sc,3));
+const sky=new T.Mesh(sg,new T.MeshBasicMaterial({vertexColors:true,side:1,fog:false,toneMapped:false}));scene.add(sky);scene.fog.color.set(0xc4d8e8);
+function scatter(n,filter){const P=[];while(P.length<n){const x=R()*500-250,z=R()*440-270,b=near(x,z);if(Math.hypot(x-b.x,z-b.z)>20&&Math.abs(x)>5&&Math.abs(z)>5&&(!filter||b==filter))P.push([x,gy(x,z),z,.7+R()*.9,b])}return P}
+function layer(P,g,c,y,sx,sy,dx=0){many(g,c,P.length,(o,i)=>{const[x,h,z,k]=P[i];o.position.set(x+dx*k,h+y*k,z);o.scale.set(sx*k,sy*k,sx*k)})}
+const CYL=new T.CylinderGeometry(.35,.5,1,7),ICO=new T.IcosahedronGeometry(.5,1),ROCK=new T.DodecahedronGeometry(.5),CAP=new T.SphereGeometry(.5,12,6,0,6.3,0,1.6);
+let P=scatter(190,B[0]);layer(P,CYL,0x5a4030,1.5,.55,3);[[0,3.6,2.8,0x3d6b2e],[-.9,3,1.9,0x4a7a35],[.9,3.2,2,0x335c28]].forEach(([dx,y,w,c])=>layer(P,ICO,c,y,w,w*.8,dx));
+P=scatter(150,B[1]);layer(P,CYL,0xe8dcc4,1.6,.7,3.2);layer(P,CAP,0xa8324a,3,3.6,2);layer(P,BALL,0xf4e8d0,3.95,.35,.15,.5);
+P=scatter(180,B[2]);layer(P,CYL,0x453227,.8,.45,1.6);[[1.9,2.6],[2.9,2],[3.8,1.3]].forEach(([y,w])=>{layer(P,CONE,0x2c4a40,y,w,1.7);layer(P,CONE,0xeef4f8,y+.45,w*.55,.8)});
+P=scatter(70,B[3]);layer(P,CYL,0x4d7a3f,1.3,.6,2.6);layer(P,CYL,0x4d7a3f,1.7,.3,1.1,.55);
+layer(scatter(600),ROCK,0x7d7870,.1,1.1,.7);
+many(new T.ConeGeometry(1,1,7),0x6d7686,46,(o,i)=>{const a=i/46*6.28;o.position.set(Math.cos(a)*270,25,Math.sin(a)*240-50);o.scale.set(35,60+R()*40,35)});
+const blade=new T.BufferGeometry().setFromPoints([V(-.025,0,0),V(.025,0,0),V(.02,.34,.06)]);blade.computeVertexNormals();
+const grass=new T.InstancedMesh(blade,new T.MeshLambertMaterial({color:0x6da043,side:2}),7000),seed=[...Array(7000)].map(()=>[R()*40,R()*40,.5+R(),R()*6]),go0=new T.Object3D();grass.frustumCulled=false;scene.add(grass);let gx=1e9,gz=0;
+function lawn(c){if(Math.hypot(c.x-gx,c.z-gz)<3)return;gx=c.x;gz=c.z;seed.forEach(([a,b,k,r],i)=>{const x=a+40*Math.round((gx-a)/40),z=b+40*Math.round((gz-b)/40),n=near(x,z);go0.position.set(x,gy(x,z),z);go0.rotation.y=r;go0.scale.setScalar(n==B[0]||n==B[1]?k:0);go0.updateMatrix();grass.setMatrixAt(i,go0.matrix)});grass.instanceMatrix.needsUpdate=true}
+[[-6,-7],[7,-8],[-10,5],[10,6]].forEach(([x,z])=>{mk(BOX,0xcdbb98,x,1.4,z,3.6,2.8,3.2);mk(BOX,0x6f6a62,x,.2,z,3.8,.4,3.4);[-1.8,0,1.8].forEach(d=>mk(BOX,0x4a3020,x+d,1.4,z+1.62,.16,2.8,.06));mk(BOX,0x4a3020,x,2.75,z+1.62,3.7,.18,.08);[-1,1].forEach(d=>mk(BOX,0x7a3a2c,x+d*1.02,3.55,z,2.5,.16,3.8).rotation.z=-d*.66);mk(BOX,0x6f6a62,x+1,4,z-.8,.5,1.5,.5);mk(BOX,0x3a2416,x,.95,z+1.65,.9,1.9,.08);[-1,1].forEach(d=>mk(BOX,0x8ab0c8,x+d,1.6,z+1.66,.6,.6,.05))});
+const climbs=[];function tower(x,z){mk(BOX,0x8d8478,x,4,z,2,8,2);for(let y=.6;y<8;y+=.55)mk(BOX,0x5a4030,x+(y%1.1<.5?-.4:.4),y,z+1.06,.4,.1,.16);mk(BOX,0x6b6258,x,8.05,z,3,.2,3);climbs.push({x,z,h:8.15})}
+B.forEach(b=>tower(b.x+9,b.z-9));
+// text panel
+function panel(w,h,p=scene){const c=document.createElement('canvas');c.width=512;c.height=512*h/w|0;const g=c.getContext('2d'),t=new T.CanvasTexture(c),m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t,transparent:true,fog:false,depthTest:false}));m.renderOrder=9;p.add(m);
+m.write=(L,sel)=>{g.clearRect(0,0,512,c.height);g.fillStyle='rgba(20,16,36,.85)';g.fillRect(0,0,512,c.height);g.font='bold 27px serif';L.forEach((l,i)=>{g.fillStyle=i===sel?'#fc5':'#fff';g.fillText((i===sel?'▶ ':'')+l,16,38+i*36)});t.needsUpdate=true};return m}
+// save
+const S=Object.assign({mj:50,q:0,n:0,on:0,own:[0],w:0,horse:0,pets:[],pet:-1,skin:0,out:0,pc:0},JSON.parse(localStorage.ember||'{}')),save=()=>localStorage.ember=JSON.stringify(S);
+// 28 weapons
+const TYPES=[['Sword',.7,.05,2],['Longsword',1.1,.07,3],['Dagger',.35,.04,1],['Axe',.65,.05,3],['Hammer',.7,.05,4],['Spear',1.4,.03,2],['Bow',.9,.03,2]],MATS=[['Wood',0x9a6b3a,1,0],['Iron',0xc4ccd6,2,120],['Gold',0xffcc44,3,350],['Crystal',0x66eeff,5,900]];
+const W=MATS.flatMap(m=>TYPES.map(t=>({n:m[0]+' '+t[0],t:t[0],len:t[1],th:t[2],d:t[3]*m[2],c:m[1],cost:m[3]+(t[0]=='Sword'&&!m[3]?0:30*m[2])})));
+const weapon=new T.Group();weapon.rotation.x=-1.2;
+function equip(){weapon.clear();const w=W[S.w];
+if(w.t=='Bow'){const a=new T.Mesh(new T.TorusGeometry(.4,.02,6,16,2.4),mat(w.c));a.rotation.set(0,Math.PI/2,-1.2);weapon.add(a)}else{mk(BOX,w.c,0,w.len/2,0,w.th,w.len,.02,weapon);if(w.t=='Axe'||w.t=='Hammer')mk(BOX,w.c,w.t=='Axe'?.09:0,w.len,0,.22,.18,w.t=='Hammer'?.14:.03,weapon);if(w.t=='Spear')mk(CONE,w.c,0,w.len+.1,0,.09,.22,.09,weapon);mk(BOX,0x4a2c1c,0,0,0,.045,.18,.045,weapon)}}
+// NPCs, voices
+const say=k=>{if(window.VOICES?.[k]){NPC[k[0]].talk=3;const a=new Audio(VOICES[k]);a.onended=()=>NPC[k[0]].talk=0;a.play().catch(()=>{})}};
+const cap=(c,r,l,x,y,z,p)=>mk(new T.CapsuleGeometry(r,l,4,10),c,x,y,z,1,1,1,p);
+function human(skin,cloth,hair,beard){const g=new T.Group(),head=new T.Group();head.position.y=1.66;g.add(head);
+[-.11,.11].forEach(x=>{cap(0x3b332c,.085,.7,x,.47,0,g);cap(0x2a1c14,.08,.12,x,.07,.06,g).rotation.x=1.57});
+const torso=mk(new T.LatheGeometry([[.21,0],[.17,.18],[.2,.36],[.25,.52],[.2,.62],[.07,.66]].map(a=>new T.Vector2(...a)),16),cloth,0,.86,0,1,1,.68,g);
+mk(new T.CylinderGeometry(.18,.3,.45,14,1,true),cloth,0,.72,0,1,1,.75,g);mk(new T.TorusGeometry(.18,.03,6,20),0x4a2c18,0,1.05,0,1,.7,1,g).rotation.x=1.57;
+[-1,1].forEach(d=>{cap(cloth,.065,.25,d*.29,1.3,0,g).rotation.z=d*.14;cap(cloth,.053,.22,d*.33,1.02,.03,g).rotation.x=-.2;mk(BALL,skin,d*.335,.84,.07,.085,.12,.06,g)});
+cap(skin,.055,.08,0,1.54,0,g);mk(new T.SphereGeometry(.5,24,18),skin,0,0,0,.25,.31,.27,head);cap(skin,.022,.05,0,-.01,.135,head).rotation.x=-.3;
+const eyes=[-.048,.048].map(x=>{const e=new T.Group();e.position.set(x,.025,.118);head.add(e);mk(BALL,0xf2eee8,0,0,0,.036,.022,.02,e);mk(BALL,0x3a5a70,0,0,.008,.017,.017,.008,e);mk(BALL,0x080808,0,0,.012,.008,.008,.004,e);mk(BOX,hair,x,.058,.125,.055,.011,.012,head);mk(BALL,skin,x*2.7,0,0,.03,.07,.045,head);return e});
+const mouth=mk(BALL,0x8a4448,0,-.072,.124,.065,.016,.02,head);
+mk(new T.SphereGeometry(.5,20,12,0,6.3,0,1.25),hair,0,.018,-.012,.275,.34,.3,head).rotation.x=-.3;
+if(beard){mk(CONE,hair,0,-.17,.085,.17,.2,.1,head).rotation.x=Math.PI;cap(hair,.014,.08,0,-.05,.132,head).rotation.z=1.57}else mk(BALL,hair,0,-.06,-.07,.27,.3,.16,head);
+return{g,head,eyes,mouth,torso}}
+const NPC=['Elder Rowan','Mira','Borin','Sela'].map((n,i)=>{const h=human([0xd9a684,0xe8b896,0xc08a66,0x9a6644][i],[0x3f3566,0x2f6a52,0x6a3f28,0x8a2c44][i],[0xd8d8d8,0x8a3a20,0x3a2416,0x14100e][i],i%2==0),b=B[i];h.g.position.set(b.x+2,0,b.z-3);scene.add(h.g);const p=panel(1.5,.42,h.g);p.position.y=2.2;p.write([n,'Right trigger to talk']);return{...h,n,p,i,talk:0}});
+// 44 quests
+const KIND=['slay','gather','climb','slay','visit','spell','gather','slay','tame','ride','slay'];
+const Q=[...Array(44)].map((_,i)=>{const g=i%4,k=KIND[i/4|0],b=B[g],n=k=='slay'?3+(i/8|0):k=='gather'?3+(i/12|0):k=='spell'?5:1,to=(g+1+(i/4|0)%3)%4;
+return{g,k,n,to,r:40+i*8,t:{slay:`Defeat ${n} ${b.e}s`,gather:`Collect ${n} ${b.it}s`,climb:`Climb the ${b.n} tower`,visit:`Visit ${NPC[to].n}`,spell:`Cast ${n} spells`,tame:'Tame a pet (or show one)',ride:`Ride a horse to ${NPC[to].n}`}[k]}});
+function progress(n=1){const q=Q[S.q];if(!q||!S.on)return;S.n=Math.min(q.n,S.n+n);if(S.n>=q.n)say(q.g+'ready');save()}
+// enemies, items, physics props
+const foes=[],items=[],props=[],shots=[];
+const bits=[],at=(b,r=26)=>[b.x+(R()-.5)*r*2,b.z+(R()-.5)*r*2];
+function foe(i){const b=B[i],[x,z]=at({x:b.x,z:b.z-(i?0:18)},i?18:7),m=new T.Group(),legs=[];m.position.set(x,.4,z);scene.add(m);
+const eyes=(y,z,c=0x101010)=>[-.14,.14].forEach(e=>{mk(BALL,c,e,y,z,.11,.13,.08,m);mk(BALL,0xffffff,e+.02,y+.03,z+.04,.03,.03,.02,m)});
+if(i==0){const g=new T.IcosahedronGeometry(.45,4),goo=(c,o)=>new T.MeshStandardMaterial({color:c,roughness:.04,metalness:.25,transparent:true,opacity:o,emissive:0x0a3315});
+ const skin=new T.Mesh(g,goo(b.ec,.68));m.add(skin);mk(ICO3,0x1f7a38,0,-.06,-.04,.34,.28,.34,m);[...Array(7)].forEach(()=>mk(BALL,0xd8ffe0,R()*.4-.2,R()*.3-.15,R()*.4-.2,.05+R()*.05,undefined,undefined,m));eyes(.08,.39);
+ const pool=new T.Mesh(new T.CircleGeometry(.55,18),goo(0x3fae5a,.5));pool.rotation.x=-1.57;pool.position.y=-.38;m.add(pool);m.goo={g,base:g.attributes.position.array.slice()}}
+else if(i==1){cap(0xe6d8bc,.17,.22,0,0,0,m);mk(new T.SphereGeometry(.5,16,8,0,6.3,0,1.6),b.ec,0,.22,0,.95,.8,.95,m);for(let k=0;k<9;k++)mk(BALL,0xfff2dd,Math.cos(k*.7)*.3,.45+(k%3)*.05,Math.sin(k*.7)*.3,.09,.05,.09,m);eyes(.08,.16);[-1,1].forEach(d=>{legs.push(cap(0xd0c0a0,.06,.18,d*.12,-.3,0,m));cap(0xd0c0a0,.04,.2,d*.24,-.02,.05,m).rotation.z=d*.7})}
+else if(i==2){cap(b.ec,.15,.25,0,0,0,m);mk(ICO,b.ec,0,.34,0,.4,.36,.38,m);eyes(.36,.17,0x001a44);[-1,1].forEach(d=>{mk(CONE,0xeaffff,d*.14,.6,0,.08,.3,.08,m).rotation.z=-d*.4;const w=mk(CONE,0xbfeaff,d*.38,.15,-.14,.28,.6,.04,m);w.rotation.z=d*1.9;legs.push(cap(b.ec,.05,.2,d*.1,-.3,0,m));cap(b.ec,.045,.26,d*.22,-.02,.08,m).rotation.x=-1})}
+else{mk(ICO,b.ec,0,-.15,0,.55,.3,.75,m);mk(ICO,0x8a3018,0,-.14,.36,.4,.25,.3,m);eyes(-.08,.48);[-1,1].forEach(d=>{for(let k=0;k<4;k++){const l=cap(b.ec,.035,.34,d*.36,-.26,.24-k*.17,m);l.rotation.z=d*1.05;legs.push(l)}cap(b.ec,.06,.22,d*.3,-.16,.48,m).rotation.x=1.2;mk(CONE,0x6a2410,d*.3,-.15,.74,.2,.3,.1,m).rotation.x=1.57});
+ [[-.05,-.42],[.13,-.55],[.32,-.56],[.47,-.43],[.52,-.25]].forEach(([y,z],k)=>mk(ICO,b.ec,0,y,z,.2-k*.015,undefined,undefined,m));mk(CONE,0x2a0c06,0,.46,-.1,.09,.22,.09,m).rotation.x=1.9}
+Object.assign(m,{b:i,hp:4+i*4,cd:0,stun:0,slow:0,legs});foes.push(m)}
+function splat(f){for(let k=0;k<14;k++){const m=mk(BALL,B[f.b].ec,f.position.x,f.position.y,f.position.z,.07+R()*.1);m.v=V(R()*4-2,1+R()*3,R()*4-2);m.life=1.2;bits.push(m)}}
+function wobble(f,t){const q=Math.sin(t*6+f.id),a=f.stun>0?.09:.035;f.scale.set(1-q*.08,1+q*.12,1-q*.08);if(f.goo){const{g,base}=f.goo,p=g.attributes.position;for(let i=0;i<p.count;i++){const x=base[i*3],y=base[i*3+1],z=base[i*3+2],k=1+a*Math.sin(x*11+t*7)*Math.sin(y*9+t*5)+a*Math.sin(z*13-t*6),sag=y<0?1-y*.7:1;p.setXYZ(i,x*k*sag,Math.max(-.36,y*k*.9),z*k*sag)}p.needsUpdate=true;g.computeVertexNormals()}else{f.scale.setScalar(1);f.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*10+i*2)*.4)}}
+const ICO3=new T.IcosahedronGeometry(.5,2);
+function item(i){const[x,z]=at(B[i],14),m=mk(CONE,[0x99ff66,0xff77ee,0xaaeeff,0xffaa22][i],x,.3,z,.25,.5,.25);m.b=i;items.push(m)}
+B.forEach((b,i)=>{for(let k=0;k<5;k++){foe(i);item(i)}});
+for(let i=0;i<12;i++){const m=mk(i%2?BOX:BALL,i%2?0x9a6b3a:0x777777,-2+R()*4,.2,2+R()*3,.3);m.v=V();props.push(m)}
+function hurtFoe(f,d){f.hp-=d;f.stun=.4;buzz(.9,70);const h=head();f.position.x+=Math.sign(f.position.x-h.x)*.5;f.position.z+=Math.sign(f.position.z-h.z)*.5;splat(f);if(f.hp<=0){scene.remove(f);foes.splice(foes.indexOf(f),1);S.mj+=8+f.b*4;const q=Q[S.q];if(q&&q.k=='slay'&&q.g==f.b)progress();save();setTimeout(()=>foe(f.b),8000)}}
+// pets: rank, price of treat
+const PETS=[['Dragonling','A',0xee4422,600],['Gryphon','B',0xddaa55,450],['Frost Fox','C',0xbbeeff,300],['Wolf','D',0x777788,200],['Shroom Pup','E',0xcc66dd,120],['Cat','F',0xff9944,70],['Frog','H',0x55bb44,25]],PC=[null,0xffffff,0x222222,0xff77aa,0x4488ff];
+function critter(c,s){const g=new T.Group();mk(BOX,c,0,.3,0,.3,.3,.5,g);mk(BOX,c,0,.55,.3,.28,.26,.26,g);[-.07,.07].forEach(x=>{mk(BALL,0x111111,x,.58,.44,.06,.06,.06,g);mk(CONE,c,x*1.4,.75,.28,.1,.18,.1,g)});[-.1,.1].forEach(x=>[-.18,.18].forEach(z=>mk(BOX,c,x,.08,z,.08,.18,.08,g)));g.scale.setScalar(s);scene.add(g);return g}
+const wild=PETS.map((p,i)=>{const b=B[[2,3,2,0,1,0,1][i]],g=critter(p[2],i<2?1.6:1);g.position.set(b.x-8-i,0,b.z-8);const l=panel(.9,.22,g);l.position.y=1.1;l.write([p[1]+' '+p[0]+' '+p[3]+'mj']);return g});
+let pet;function setPet(){if(pet)scene.remove(pet);pet=S.pet<0?null:critter(PC[S.pc]??PETS[S.pet][2],S.pet<2?1.4:1)}
+// horse
+const horse=new T.Group();mk(BOX,0x7a4a28,0,1.1,0,.6,.6,1.3,horse);mk(BOX,0x7a4a28,0,1.65,-.75,.3,.8,.35,horse);mk(BOX,0x6a3a1c,0,2.05,-.95,.3,.3,.6,horse);mk(BOX,0x221108,0,1.75,-.55,.1,.8,.2,horse);[-.22,.22].forEach(x=>[-.5,.5].forEach(z=>mk(BOX,0x5a3418,x,.4,z,.16,.85,.16,horse)));horse.position.set(-3,0,0);scene.add(horse);
+// hands
+let hp=100,mana=100,riding=false,menu=null,sel=0,spell=0,held=[null,null],grab=[null,null],vy=0,draw=0,note='',noteT=0,climbed=0;
+const tell=s=>{note=s;noteT=3},SP=['Fire','Ice','Heal'],SKIN=[0xf1c7a3,0xc98e66,0x8d5a3b,0x5a3825],OUT=[0x5a3a28,0x2255aa,0xaa2233,0x227744,0x222222];
+const gloves=[];
+const H=[0,1].map(i=>{const ray=ren.xr.getController(i),grip=ren.xr.getControllerGrip(i),h={ray,grip,prev:V(),vel:V(),btn:[],src:null};rig.add(ray,grip);gloves.push([mk(BOX,0,0,0,0,.07,.05,.1,grip),mk(BOX,0,0,0,.09,.075,.065,.1,grip)]);ray.addEventListener('connected',e=>{h.src=e.data;if(e.data.handedness=='right')grip.add(weapon);else grip.add(hud)});return h});
+const hud=panel(.3,.2);hud.position.set(0,.14,0);hud.rotation.x=-.6;
+const menuP=panel(1,.9,camera);menuP.position.set(0,-.05,-1.3);menuP.visible=false;
+const dress=()=>gloves.forEach(([a,b])=>{a.material=mat(SKIN[S.skin]);b.material=mat(OUT[S.out])});
+function buzz(s,ms){H.forEach(h=>h.src?.gamepad?.hapticActuators?.[0]?.pulse(s,ms))}
+const head=()=>camera.getWorldPosition(V()),flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+// menu
+function entries(){if(menu=='main')return[['Weapons',()=>{menu='shop';sel=0}],[S.horse?'Horse owned (Y to ride)':'Buy horse 400 mj',()=>{if(!S.horse&&S.mj>=400){S.mj-=400;S.horse=1}else tell(S.horse?'Press Y':'Need 400 mojjos')}],['Pets',()=>{menu='pets';sel=0}],['Skin '+(S.skin+1),()=>{S.skin=(S.skin+1)%4}],['Outfit '+(S.out+1),()=>{S.out=(S.out+1)%5}],['Pet color '+(S.pc+1),()=>{S.pc=(S.pc+1)%5;setPet()}],['Close',()=>menu=null]];
+const back=['< Back',()=>{menu='main';sel=0}];
+if(menu=='pets')return[back,...S.pets.map(i=>[PETS[i][1]+' '+PETS[i][0],()=>{S.pet=i;setPet()}])];
+return[back,...W.map((w,i)=>[`${w.n} d${w.d} ${S.own.includes(i)?(S.w==i?'(using)':'(owned)'):w.cost+'mj'}`,()=>{if(!S.own.includes(i)){if(S.mj<w.cost)return tell('Not enough mojjos');S.mj-=w.cost;S.own.push(i)}S.w=i;equip()}])]}
+function showMenu(){menuP.visible=!!menu;if(!menu)return;const E=entries(),s=Math.max(0,Math.min(sel-5,E.length-11));menuP.write([`${S.mj} mojjos`,...E.slice(s,s+11).map(e=>e[0])],sel-s+1)}
+function talk(){const h=head();
+const w=wild.findIndex(g=>g.visible&&flat(h,g.position)<2.5);if(w>=0){const p=PETS[w];if(S.mj<p[3])return tell(`Need ${p[3]} mj`);S.mj-=p[3];if(R()<.35+w*.1){S.pets.push(w);S.pet=w;setPet();tell('Tamed '+p[0]);if(Q[S.q]?.k=='tame')progress()}else tell('It ran off. Try again');return save()}
+const n=NPC.find(n=>flat(h,n.g.position)<2.8);if(!n)return;const q=Q[S.q];if(!q)return tell('All 44 quests done!');
+if(S.on&&n.i==q.to&&(q.k=='visit'||q.k=='ride'&&riding))progress();
+if(S.on&&S.n>=q.n&&(n.i==q.g||q.k=='visit'||q.k=='ride')){S.mj+=q.r;S.q++;S.on=S.n=0;say(n.i+'done');tell(`+${q.r} mojjos`)}
+else if(!S.on&&n.i==q.g){S.on=1;S.n=0;say(n.i+'quest');if(q.k=='tame'&&S.pets.length)progress()}
+else say(n.i+(S.on?'busy':'hello'));save()}
+function cast(power=1){const cost=20;if(mana<cost)return tell('No mana');mana-=cost;const q=Q[S.q];if(q?.k=='spell')progress();
+if(spell==2){hp=Math.min(100,hp+25*power);return tell('Healed')}
+const h=H.find(h=>h.src?.handedness=='left')||H[0],m=mk(BALL,spell?0x88ddff:0xff6611,0,0,0,.22*power);h.ray.getWorldPosition(m.position);m.v=V(0,0,-1).applyQuaternion(h.ray.getWorldQuaternion(new T.Quaternion())).multiplyScalar(14);m.d=5*power;m.ice=spell==1;m.g=0;m.life=2;shots.push(m)}
+// words: speech recognition if the browser has it, else shout
+let an,buf,voiceCd=0;function listen(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){try{const r=new SR();r.continuous=true;r.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.toLowerCase(),i=SP.findIndex(s=>t.includes(s.toLowerCase()));if(i>=0){spell=i;cast(2)}};r.onend=()=>{try{r.start()}catch{}};r.start()}catch{}}
+navigator.mediaDevices?.getUserMedia({audio:true}).then(s=>{const a=new AudioContext();an=a.createAnalyser();a.createMediaStreamSource(s).connect(an);buf=new Uint8Array(an.fftSize)}).catch(()=>{})}
+function update(dt){const h0=head();let stickY=0,holding=false;
+H.forEach((h,i)=>{const gp=h.src?.gamepad;if(!gp)return;const L=h.src.handedness=='left',ax=gp.axes[2]||0,ay=gp.axes[3]||0,down=j=>!!gp.buttons[j]?.pressed,hit=j=>down(j)&&!h.btn[j];
+const p=h.grip.getWorldPosition(V()),loc=rig.worldToLocal(p.clone()),d=loc.clone().sub(h.prev);h.vel.lerp(d.clone().divideScalar(dt),.5);h.prev.copy(loc);
+if(down(1)){ if(hit(1)){grab[i]=climbs.find(c=>Math.abs(p.x-c.x)<1.6&&Math.abs(p.z-c.z)<1.6&&p.y<c.h+.5)||null;if(!grab[i])held[i]=props.find(o=>o.position.distanceTo(p)<.4)||null}
+ if(grab[i]){holding=true;riding=false;vy=0;rig.position.sub(d.applyQuaternion(rig.quaternion))}if(held[i])held[i].position.copy(p)}
+else{grab[i]=null;if(held[i]){held[i].v.copy(h.vel).applyQuaternion(rig.quaternion).multiplyScalar(1.4);held[i]=null}}
+if(L){if(!menu&&Math.hypot(ax,ay)>.15){const f=camera.getWorldDirection(V()).setY(0).normalize(),sp=(riding?13:down(3)?7:3.6)*dt;rig.position.addScaledVector(f,-ay*sp).addScaledVector(V(-f.z,0,f.x),ax*sp)}
+ if(hit(0))menu||cast();if(hit(4)){spell=(spell+1)%3;tell(SP[spell])}if(hit(5)&&S.horse){riding=!riding;tell(riding?'Giddy up':'Dismounted')}}
+else{stickY=ay;if(Math.abs(ax)>.7&&!h.turned){const a=-Math.sign(ax)*Math.PI/6,c=head();rig.position.sub(c).applyAxisAngle(UP,a).add(c);rig.rotateY(a)}h.turned=Math.abs(ax)>.5;
+ if(hit(5)){menu=menu?null:'main';sel=0}
+ if(menu){const n=entries().length;if(Math.abs(ay)>.6&&!h.scr){sel=(sel+(ay>0?1:-1)+n)%n}h.scr=Math.abs(ay)>.6;if(hit(4)||hit(0)){entries()[sel][1]();dress();save();if(menu)sel=Math.min(sel,entries().length-1)}}
+ else{if(hit(4)&&rig.position.y<.1+climbed)vy=4.5;if(hit(0))talk();
+  if(W[S.w].t=='Bow'){if(down(0))draw=Math.min(1,draw+dt);else if(draw>.2){const m=mk(BOX,0x553311,0,0,0,.02,.02,.6),q=h.ray.getWorldQuaternion(new T.Quaternion());m.position.copy(p);m.quaternion.copy(q);m.v=V(0,0,-1).applyQuaternion(q).multiplyScalar(10+25*draw);m.d=W[S.w].d*2*draw+1;m.g=9.8;m.life=4;shots.push(m);draw=0}else draw=0}}
+ const w=W[S.w];if(w.t!='Bow'&&h.vel.length()>1.3){rig.updateMatrixWorld(true);const pts=[.6,1].map(k=>weapon.localToWorld(V(0,w.len*k,0)));foes.forEach(f=>{if(f.stun<=0&&pts.some(q=>q.distanceTo(f.position)<.55))hurtFoe(f,w.d)})}}
+h.btn=gp.buttons.map(b=>b.pressed)});
+// player gravity and towers
+const c=head(),top=climbs.find(t=>Math.abs(c.x-t.x)<1.5&&Math.abs(c.z-t.z)<1.5&&rig.position.y>t.h-1.3);climbed=top?top.h:gy(c.x,c.z);if(!holding&&vy<=0&&rig.position.y-climbed<.4)rig.position.y=climbed;lawn(c);sky.position.set(c.x,0,c.z);
+if(!holding){vy-=12*dt;rig.position.y+=vy*dt;if(rig.position.y<climbed){rig.position.y=climbed;vy=0}}
+const q=Q[S.q];if(q?.k=='climb'&&top&&flat(top,B[q.g])<14&&!S.n)progress();
+// horse and pet
+if(riding){horse.position.set(c.x,rig.position.y-.55,c.z);horse.rotation.y=camera.getWorldDirection(V()).setY(0).angleTo(V(0,0,-1))*(camera.getWorldDirection(V()).x>0?-1:1)}else horse.position.y=gy(horse.position.x,horse.position.z);horse.visible=S.horse||flat(c,horse.position)<9;
+wild.forEach((g,i)=>{g.visible=!S.pets.includes(i);g.rotation.y=Math.atan2(c.x-g.position.x,c.z-g.position.z)});
+if(pet){const d=V(c.x-pet.position.x,0,c.z-pet.position.z);if(d.length()>1.6)pet.position.addScaledVector(d,Math.min(1,dt*2));pet.position.y=gy(pet.position.x,pet.position.z)+(S.pet<2?.9:0)+Math.abs(Math.sin(performance.now()/300))*.12;pet.rotation.y=Math.atan2(d.x,d.z);
+ pet.cd=(pet.cd||0)-dt;const f=foes.find(f=>f.position.distanceTo(pet.position)<3);if(f&&pet.cd<=0){pet.cd=2;hurtFoe(f,8-Math.min(7,S.pet))}}
+foes.forEach(f=>{f.stun-=dt;f.cd-=dt;f.slow-=dt;const d=V(c.x-f.position.x,0,c.z-f.position.z),l=d.length();if(l<9&&l>.8&&f.stun<=0)f.position.addScaledVector(d.normalize(),(f.slow>0?.4:1.4)*dt);f.position.y=gy(f.position.x,f.position.z)+.4+(f.b==2?.5:f.b?0:Math.abs(Math.sin(performance.now()/260+f.id))*.18);wobble(f,performance.now()/1000);f.lookAt(c.x,f.position.y,c.z);
+ if(l<.9&&f.cd<=0&&rig.position.y<climbed+1){f.cd=1.3;hp-=6+f.b*2;buzz(.5,150);if(hp<=0){hp=100;riding=false;rig.position.set(0,0,0);tell('You woke up in the village')}}});
+items.forEach(m=>{m.rotation.y+=dt;if(flat(c,m.position)<1&&m.visible){m.visible=false;S.mj+=2;const q=Q[S.q];if(q?.k=='gather'&&q.g==m.b)progress();setTimeout(()=>m.visible=true,15000)}});
+props.forEach(o=>{if(held.includes(o))return;o.v.y-=9.8*dt;o.position.addScaledVector(o.v,dt);const fl=gy(o.position.x,o.position.z)+.15;if(o.position.y<fl){o.position.y=fl;o.v.y*=-.4;o.v.x*=.9;o.v.z*=.9;if(Math.abs(o.v.y)<.5)o.v.y=0}o.rotation.x+=o.v.z*dt*3;if(o.v.length()>3)foes.forEach(f=>{if(f.stun<=0&&f.position.distanceTo(o.position)<.6)hurtFoe(f,3)})});
+for(let i=shots.length-1;i>=0;i--){const s=shots[i];s.v.y-=s.g*dt;s.position.addScaledVector(s.v,dt);s.life-=dt;const f=foes.find(f=>f.position.distanceTo(s.position)<.7);if(f){if(s.ice)f.slow=4;hurtFoe(f,s.d)}if(f||s.life<0||s.position.y<gy(s.position.x,s.position.z)){scene.remove(s);shots.splice(i,1)}}
+voiceCd-=dt;if(an){an.getByteTimeDomainData(buf);let v=0;for(const x of buf)v+=(x-128)**2;if(Math.sqrt(v/buf.length)>38&&voiceCd<=0){voiceCd=1.5;cast(2)}}
+mana=Math.min(100,mana+6*dt);noteT-=dt;
+hud.write([`HP ${hp|0}  Mana ${mana|0}`,`${S.mj} mojjos  ${SP[spell]}`,Q[S.q]?`Q${S.q+1}: ${Q[S.q].t}`:'All quests done',Q[S.q]?(!S.on?'Talk to '+NPC[Q[S.q].g].n:S.n>=Q[S.q].n?'Turn it in':`${S.n}/${Q[S.q].n}`):'',noteT>0?note:'B: menu']);
+const now=performance.now()/1000;NPC.forEach(n=>{n.g.rotation.y=Math.atan2(c.x-n.g.position.x,c.z-n.g.position.z);n.torso.scale.x=1+Math.sin(now*1.8+n.i)*.02;n.head.rotation.set(Math.sin(now*.7+n.i)*.04,Math.sin(now*.5+n.i)*.15,0);n.eyes.forEach(e=>e.scale.y=(now+n.i)%3.4<.12?.1:1);n.talk-=dt;n.mouth.scale.y=n.talk>0?.016+Math.abs(Math.sin(now*13))*.035:.016});
+for(let i=bits.length-1;i>=0;i--){const m=bits[i];m.v.y-=9.8*dt;m.position.addScaledVector(m.v,dt);const fl=gy(m.position.x,m.position.z)+.03;if(m.position.y<fl){m.position.y=fl;m.v.set(0,0,0);m.scale.y=.02}if((m.life-=dt)<0){scene.remove(m);bits.splice(i,1)}}showMenu()}
+equip();dress();setPet();
+const clock=new T.Clock();ren.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05)||.01;if(ren.xr.isPresenting)update(dt);else{lawn(V());foes.forEach(f=>wobble(f,performance.now()/1000));const t=performance.now()/8000;camera.position.set(Math.sin(t)*9,5,9);camera.lookAt(0,1,-5)}ren.render(scene,camera)});
+const go=document.getElementById('go');navigator.xr?.isSessionSupported('immersive-vr').then(ok=>{if(!ok)return;go.textContent='Enter VR';go.onclick=async()=>{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});camera.position.set(0,0,0);camera.rotation.set(0,0,0);ren.xr.setReferenceSpaceType('local-floor');ren.xr.setFramebufferScaleFactor(.9);await ren.xr.setSession(s);ren.xr.setFoveation(1);go.hidden=true;s.onend=()=>go.hidden=false;listen()}});
+</script>
